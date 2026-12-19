@@ -1,0 +1,13 @@
+.DS_Store
+build/
+dist/
+out/
+out[0-9]*/
+*.o
+*.a
+*.mp4
+*.mkv
+regi_app_*/
+backup_*/
+driver_backup_*/
+driver/emcap_probe
