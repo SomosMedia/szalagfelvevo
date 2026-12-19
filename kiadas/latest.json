@@ -1,0 +1,8 @@
+{
+  "version": "1.3",
+  "build": 5,
+  "file": "Szalagfelvevo-1.3.zip",
+  "size": 870149,
+  "sha256": "8377b0a6d79d794063e524ae2d25bdc9075edb89468fb7b771d45758a64995e5",
+  "notes": "Szalagfelvevő 1.3\n• Beépített frissítés: a program jelzi, ha új verzió van, és egy gombnyomással frissít (felvétel közben soha).\n• Menü: „Frissítések keresése…”\n• Fájlnevek: az első felvétel a megadott nevet kapja (pl. 02.mp4), az újabbak 02_02.mp4, 02_03.mp4…\n• Alvás elleni védelem, automatikus újracsatlakozás, a kilépés mindig működik."
+}
