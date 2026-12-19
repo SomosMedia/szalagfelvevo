@@ -545,6 +545,7 @@ int emcap_set_picture(emcap_t *c, int brightness, int contrast, int saturation, 
 
 int emcap_signal_locked(emcap_t *c, int *raw1f)
 {
+    if (!c) return -1;
     if (c->v2) { unsigned st = 0; int r = v2_signal(c, &st); if (raw1f) *raw1f = (int)st; return r; }
     int r = saa_r(c, 0x1f);
     if (raw1f) *raw1f = r;

@@ -128,7 +128,14 @@ enum Preset: String, CaseIterable, Identifiable {
 // MARK: - Capture engine (C driver + előnézet + hang)
 
 final class CaptureEngine {
-    private(set) var dev: OpaquePointer?
+    /// Az eszközkezelő. Zárral védve; a vezérlő soron futó munkák mindig futáskor kérik le
+    /// (nem előre elmentve), így a bezárás után sorra kerülő munka már nil-t lát, nem felszabadított memóriát.
+    private var _dev: OpaquePointer?
+    private let devLock = NSLock()
+    private(set) var dev: OpaquePointer? {
+        get { devLock.lock(); defer { devLock.unlock() }; return _dev }
+        set { devLock.lock(); _dev = newValue; devLock.unlock() }
+    }
     let displayLayer = AVSampleBufferDisplayLayer()
     private var pool: CVPixelBufferPool?
     private let previewQ = DispatchQueue(label: "preview")
@@ -203,8 +210,9 @@ final class CaptureEngine {
 
     func close() {
         stopMonitor()
-        if let dev { emcap_close(dev) }
+        let d = dev
         dev = nil
+        if let d { emcap_close(d) }
     }
 
     /// Munka a vezérlő soron, időkorláttal. `done(true)` ha időben lefutott; `done(false)` ha beragadt:
@@ -709,9 +717,10 @@ final class AppModel: ObservableObject {
         signal(SIGUSR1, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
         src.setEventHandler { [weak self] in
-            guard let self, let d = self.engine.dev else { return }
+            guard let self, self.engine.dev != nil else { return }
             Log.write("TESZT: képfolyam leállítva (SIGUSR1)")
-            self.engine.ctl("teszt leállítás", { emcap_stop(d) })
+            let eng = self.engine
+            eng.ctl("teszt leállítás", { if let d = eng.dev { emcap_stop(d) } })
         }
         src.resume(); usr1 = src
         // Teszt: `kill -USR2 <pid>` felvétel indítása/leállítása a ~/Movies/Szalagfelvevo_teszt mappába.
@@ -749,6 +758,7 @@ final class AppModel: ObservableObject {
 
     /// Teljes újracsatlakozás: bezárás, megnyitás, (meleg) init, bemenet + AFE javítás, indítás.
     func connect(reason: String = "indítás") {
+        guard !quitting else { Log.write("Csatlakozás kihagyva (kilépés folyamatban): \(reason)"); return }
         guard !recording else { Log.write("Újracsatlakozás kihagyva (felvétel fut): \(reason)"); return }
         Log.write("Csatlakozás (\(reason))…")
         status = "Eszköz keresése…"
@@ -787,12 +797,13 @@ final class AppModel: ObservableObject {
     /// Csak a képfolyam újraindítása ugyanazon a kapcsolaton (emcap_stop/emcap_start + bemenet/AFE).
     /// Felvétel közben is használható: a felvételi sorok megmaradnak.
     private func restartStream(reason: String, fallbackToReconnect: Bool = true) {
-        guard let d = engine.dev, !reconnecting else { return }
+        guard engine.dev != nil, !reconnecting, !quitting else { return }
         Log.write("Képfolyam újraindítása (\(reason))")
         reconnecting = true
         let eng = engine, inp = input
         var ok = false
         eng.ctl("képfolyam újraindítás", timeout: 10, {
+            guard let d = eng.dev else { return }
             emcap_stop(d)
             var st = emcap_stats_t(); emcap_get_stats(d, &st)
             if st.dead != 0 { return }
@@ -816,7 +827,7 @@ final class AppModel: ObservableObject {
     /// lezárjuk a felvételt (mentve) és teljesen újracsatlakozunk.
     private func recover(reason: String, dead: Bool) {
         let backoff = [5.0, 10, 30, 60][min(recoverFailures, 3)]
-        guard !reconnecting, Date().timeIntervalSince(lastRecoverAt) > backoff else { return }
+        guard !quitting, !reconnecting, Date().timeIntervalSince(lastRecoverAt) > backoff else { return }
         lastRecoverAt = Date()
         recoverFailures += 1
         Log.write("Figyelő: \(reason) (\(recoverFailures). próbálkozás)")
@@ -838,10 +849,10 @@ final class AppModel: ObservableObject {
     }
 
     func applyInput() {
-        guard connected, let d = engine.dev else { return }
-        let i = input
+        guard connected, !quitting, engine.dev != nil else { return }
+        let i = input, eng = engine
         Log.write("Bemenet: \(i == 1 ? "S-Video" : "kompozit")")
-        engine.ctl("bemenet váltás", { _ = emcap_set_input(d, Int32(i)) })
+        eng.ctl("bemenet váltás", { if let d = eng.dev { _ = emcap_set_input(d, Int32(i)) } })
     }
 
     private var slowTick = 0
@@ -856,7 +867,7 @@ final class AppModel: ObservableObject {
             stopRecording(reason: "Elfogyóban a hely a lemezen (2 GB alatt), ezért a felvételt leállítottam és lezártam.")
         }
         watchdog()
-        if let d = engine.dev, connected, !reconnecting {
+        if engine.dev != nil, connected, !reconnecting, !quitting {
             guard !pollBusy else {
                 // egy állapot-lekérdezés sem tarthat sokáig: ha beragad, az eszköz halott
                 if let t = pollStuckSince, Date().timeIntervalSince(t) > 4 { recover(reason: "az eszköz nem válaszol", dead: true) }
@@ -865,7 +876,9 @@ final class AppModel: ObservableObject {
             pollBusy = true; pollStuckSince = Date()
             var lk: Int32 = 0
             var st = emcap_stats_t()
-            engine.ctl("állapot", timeout: 6, {
+            let eng = engine
+            eng.ctl("állapot", timeout: 6, {
+                guard let d = eng.dev else { return }
                 var raw: Int32 = 0
                 lk = emcap_signal_locked(d, &raw)
                 emcap_get_stats(d, &st)
@@ -1089,6 +1102,7 @@ final class AppModel: ObservableObject {
     func closeDevice(timeout: Double = 4, done: @escaping () -> Void) {
         let eng = engine
         if let o = keepAwake { ProcessInfo.processInfo.endActivity(o); keepAwake = nil }
+        connected = false          // a tick() innentől nem kérdez le állapotot
         guard eng.dev != nil else { done(); return }
         eng.ctl("bezárás", timeout: timeout, { eng.close() }, done: { inTime in
             Log.write(inTime ? "Eszköz bezárva" : "Eszköz bezárása beragadt – kilépés enélkül")
@@ -1110,7 +1124,10 @@ final class AppModel: ObservableObject {
         quitting = true
         let work = recorder.workURL
         Log.write(discard ? "Kilépés: felvétel eldobva" : "Kilépés mentés nélkül (a .mkv megmarad)")
-        recorder.abortNow(dev: engine.dev)
+        // A felvétel leállítása is a vezérlő soron fut, a bezárás előtt (nem párhuzamosan vele).
+        let eng = engine
+        recorder.abortNow(dev: nil)
+        eng.ctl("felvétel megszakítás", timeout: 4, { if let d = eng.dev { emcap_record_stop(d) } })
         recording = false
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         if discard, let work {

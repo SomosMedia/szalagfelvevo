@@ -387,7 +387,7 @@ int cxk_signal(cxk_t *k, unsigned int *status)
 	u32 st = 0;
 	int r;
 
-	if (!k->dev->sd_cx25840)
+	if (!k || !k->dev || !k->dev->sd_cx25840)
 		return -ENODEV;
 	r = cxd_g_input_status(k->dev->sd_cx25840, &st);
 	if (status)
