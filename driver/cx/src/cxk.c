@@ -497,7 +497,7 @@ static void setup_bus_structs(struct cx231xx *dev)
  * After power-up the video block registers 0x100..0x120 read as zero; any
  * driver (ours or Elgato's) sets them.
  */
-int cxk_is_configured(cxk_t *k)
+int cxk_is_configured(cxk_t *k, int pal)
 {
 	struct cx231xx *dev = k->dev;
 	u32 v;
@@ -505,6 +505,18 @@ int cxk_is_configured(cxk_t *k)
 
 	if (!dev->i2c_bus[0].dev)
 		setup_bus_structs(dev);
+	/* VID 0x400 bits 3:0 = video format (0 = auto after power-up, 1 = NTSC-M,
+	 * 4 = PAL-BDGHI). Our init always sets it explicitly; a chip still on auto
+	 * (or on the other norm) was never set up by us -> needs a full init.
+	 * (Seen on a 2nd unit: VID 0x100-0x120 non-zero but 0x400 = e020 -> stripes.) */
+	v = 0;
+	r = cx231xx_read_i2c_data(dev, VID_BLK_I2C_ADDRESS, 0x400, 2, &v, 4);
+	if (r < 0)
+		return r;
+	if ((v & 0xf) != (pal ? 4u : 1u)) {
+		kshim_log(6, "cxk: VID 400=%08x (format %u) -> not configured for %s\n", v, v & 0xf, pal ? "PAL" : "NTSC");
+		return 0;
+	}
 	for (a = 0x100; a <= 0x120; a += 4) {
 		v = 0;
 		r = cx231xx_read_i2c_data(dev, VID_BLK_I2C_ADDRESS, a, 2, &v, 4);

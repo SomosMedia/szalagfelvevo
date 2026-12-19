@@ -24,7 +24,7 @@ void cxk_destroy(cxk_t *k);
 
 /* diagnostics */
 int cxk_attach_noinit(cxk_t *k, int pal);
-int cxk_is_configured(cxk_t *k);
+int cxk_is_configured(cxk_t *k, int pal);
 int cxk_attach_warm(cxk_t *k, int input, int pal);
 int cxk_vid_read(cxk_t *k, unsigned addr, unsigned *val);
 int cxk_vid_write(cxk_t *k, unsigned addr, unsigned val);

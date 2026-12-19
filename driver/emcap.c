@@ -1019,7 +1019,7 @@ static int v2_init(emcap_t *c, int input, int pal)
     v2_set_log_target(c);
     c->pal = pal; c->input = input;
     logf_(c, "EMCAP_SVMODE=%s (S-Video mux test mode; unset = default)", getenv("EMCAP_SVMODE") ? getenv("EMCAP_SVMODE") : "unset");
-    int cfg = cxk_is_configured(c->cx);
+    int cfg = cxk_is_configured(c->cx, pal);
     int r;
     if (cfg == 1 && !getenv("EMCAP_FORCE_INIT")) {
         logf_(c, "CX23102 already configured (since plug-in) - keeping its setup");
