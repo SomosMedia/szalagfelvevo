@@ -1,4 +1,8 @@
-// Szalagfelvevő – beépített frissítő (GitHub: SomosMedia/szalagfelvevo, nyilvános kiadások)
+// Szalagfelvevő – beépített frissítő (GitHub: SomosMedia/szalagfelvevo, nyilvános tároló)
+//
+// Forrás: a tároló main ágán a kiadas/latest.json írja le a legújabb verziót
+// ({"version","file","size","sha256","notes"}), a zip a kiadas/ mappában van,
+// mindkettő a raw.githubusercontent.com címről töltődik le.
 //
 // Menet: kiadás lekérdezése → (ha újabb) sáv a felületen → „Frissítés” → megerősítés a
 // kiadási megjegyzésekkel → zip letöltése → kicsomagolás (ditto) → ellenőrzés (bundle id,
@@ -9,6 +13,7 @@
 import SwiftUI
 import AppKit
 import Foundation
+import CryptoKit
 
 struct ReleaseInfo: Equatable {
     let version: String
@@ -17,6 +22,7 @@ struct ReleaseInfo: Equatable {
     let assetName: String
     let assetURL: URL
     let assetSize: Int64
+    let sha256: String
 }
 
 final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
@@ -32,6 +38,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     static let repo = "SomosMedia/szalagfelvevo"
+    static let rawBase = "https://raw.githubusercontent.com/SomosMedia/szalagfelvevo/main/kiadas/"
     static let bundleID = "local.szalagfelvevo"
     static let interval: TimeInterval = 6 * 3600
     private static let lastCheckKey = "updateLastCheck"
@@ -75,10 +82,9 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         default: break
         }
         phase = .checking
-        let url = URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!
+        let url = URL(string: Self.rawBase + "latest.json")!
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         req.setValue("Szalagfelvevo/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         Log.write("Frissítés: ellenőrzés (\(manual ? "kézi" : "automatikus")), jelenlegi verzió \(currentVersion)")
         URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
             DispatchQueue.main.async { self?.handleCheck(manual: manual, data: data, resp: resp, err: err) }
@@ -105,14 +111,9 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return fail("HTTP \(code)")
         }
-        let tag = j["tag_name"] as? String ?? ""
-        let ver = tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
-        guard !ver.isEmpty, Self.parse(ver) != nil else { return fail("érvénytelen címke: \(tag)") }
-        let assets = j["assets"] as? [[String: Any]] ?? []
-        let asset = assets.first {
-            let n = $0["name"] as? String ?? ""
-            return n.hasPrefix("Szalagfelvevo-") && n.lowercased().hasSuffix(".zip")
-        }
+        let ver = (j["version"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let tag = "v" + ver
+        guard !ver.isEmpty, Self.parse(ver) != nil else { return fail("érvénytelen verzió: \(ver)") }
         guard Self.compare(ver, currentVersion) > 0 else {
             Log.write("Frissítés: a legfrissebb kiadás \(tag), nincs újabb")
             release = nil
@@ -120,14 +121,16 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             if manual { info("A legfrissebb verzió van fent (\(currentVersion)).", nil) }
             return
         }
-        guard let asset, let name = asset["name"] as? String,
-              let s = asset["browser_download_url"] as? String, let u = URL(string: s) else {
+        let name = j["file"] as? String ?? ""
+        guard name.hasPrefix("Szalagfelvevo-"), name.lowercased().hasSuffix(".zip"), !name.contains("/"),
+              let u = URL(string: Self.rawBase + name) else {
             return fail("a \(tag) kiadásban nincs Szalagfelvevo-*.zip csomag")
         }
         let r = ReleaseInfo(version: ver, tag: tag,
-                            notes: (j["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                            notes: (j["notes"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                             assetName: name, assetURL: u,
-                            assetSize: (asset["size"] as? NSNumber)?.int64Value ?? 0)
+                            assetSize: (j["size"] as? NSNumber)?.int64Value ?? 0,
+                            sha256: (j["sha256"] as? String ?? "").lowercased())
         Log.write("Frissítés: új verzió érhető el: \(ver) (\(name), \(r.assetSize) bájt)")
         release = r
         phase = .available
@@ -271,6 +274,16 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     struct UpdateError: Error { let message: String }
 
     func prepare(zip: URL, in dir: URL, expect r: ReleaseInfo) -> Result<URL, UpdateError> {
+        if !r.sha256.isEmpty {
+            guard let d = try? Data(contentsOf: zip) else {
+                return .failure(UpdateError(message: "A letöltött csomag nem olvasható."))
+            }
+            let h = SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+            Log.write("Frissítés: SHA-256 \(h) (várt: \(r.sha256))")
+            guard h == r.sha256 else {
+                return .failure(UpdateError(message: "A letöltött csomag sérült (ellenőrzőösszeg eltér)."))
+            }
+        }
         let out = dir.appendingPathComponent("kicsomagolva")
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let (uc, uo) = Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path])

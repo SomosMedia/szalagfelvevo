@@ -24,14 +24,15 @@ Kell hozzá: Xcode Command Line Tools, Homebrew, `libusb` és `ffmpeg` (a szkrip
 ## Kiadás (beépített frissítő)
 
 A program indításkor (legfeljebb 6 óránként) és a „Frissítések keresése…” menüpontból
-lekérdezi a `https://api.github.com/repos/SomosMedia/szalagfelvevo/releases/latest` címet.
+letölti a `https://raw.githubusercontent.com/SomosMedia/szalagfelvevo/main/kiadas/latest.json` fájlt.
 
 1. Verzió emelése az `app/build.sh` Info.plist részében (`CFBundleShortVersionString`, `CFBundleVersion`).
 2. `./build.sh --no-install`
-3. `ditto -c -k --keepParent "app/build/Szalagfelvevő.app" dist/Szalagfelvevo-X.Y.zip`
-4. GitHub kiadás `vX.Y` címkével, csatolmány: `Szalagfelvevo-X.Y.zip`; a leírás jelenik meg a frissítési ablakban.
+3. `ditto -c -k --keepParent "app/build/Szalagfelvevő.app" kiadas/Szalagfelvevo-X.Y.zip`
+4. `kiadas/latest.json` frissítése: `version`, `file`, `size`, `sha256` (`shasum -a 256`), `notes`
+   (a megjegyzés jelenik meg a frissítési ablakban), majd commit + push a `main` ágra.
 
-A frissítő ellenőrzi a bundle azonosítót (`local.szalagfelvevo`), hogy a verzió újabb-e,
+A frissítő ellenőrzi a bundle azonosítót (`local.szalagfelvevo`), hogy a verzió újabb-e, az SHA-256 összeget
 és a `codesign -v --deep` eredményt; a régi verziót a
 `~/Library/Application Support/Szalagfelvevo/elozo_verzio/` mappába teszi.
 Napló: `~/Library/Logs/Szalagfelvevo/szalagfelvevo.log`.
