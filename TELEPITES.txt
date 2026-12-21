@@ -1,35 +1,30 @@
-SZALAGFELVEVŐ – telepítés másik Macre
-=====================================
+SZALAGFELVEVŐ – telepítés pendrive-ról
+======================================
 
 Mi kell hozzá:
-• Apple M-chipes Mac (M1, M2, M3…), macOS 13 vagy újabb (a Sequoia jó).
+• Bármilyen Mac macOS 13 (Ventura) vagy újabb rendszerrel: Apple M-chipes (M1, M2, M3…)
+  vagy Intel processzoros (pl. MacBook Pro 2017) is jó.
 • Elgato Video Capture (USB).
-• ffmpeg (a háttérben ez készíti a videófájlt) – lásd 2. lépés.
+Az ffmpeg benne van a programban, Homebrew és Terminál nem kell.
 
-1. AZ APP BEMÁSOLÁSA
-   – Másold át a Szalagfelvevo.zip fájlt a másik Macre (pendrive, AirDrop).
-   – Kattints rá duplán, kicsomagolja: Szalagfelvevő.app
-   – Húzd be a Programok (Applications) mappába.
+1. TELEPÍTÉS
+   – Kattints duplán a Szalagfelvevo-X.Y-telepito.dmg fájlra.
+   – A megnyíló ablakban húzd a Szalagfelvevő ikont a „Programok (Applications)” mappára.
+   – Utána a lemezt kiadhatod (kidobás ikon a Finderben).
 
-2. FFMPEG TELEPÍTÉSE (ha még nincs a gépen)
-   – Nyisd meg a Terminált (Programok → Segédprogramok → Terminál).
-   – Ha nincs Homebrew, másold be ezt, majd Enter (jelszót kérhet):
-       /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-     A végén a Terminál kiír 2 sort („Next steps”) – azokat is másold be és futtasd.
-   – Utána:
-       brew install ffmpeg
-   (Ha az app indításkor azt írja, hogy „Hiányzik az ffmpeg”, ez a lépés maradt ki.)
-
-3. ELSŐ INDÍTÁS
-   – Mivel az app nem az App Store-ból jön, a Mac elsőre nem engedi megnyitni.
+2. ELSŐ INDÍTÁS (csak egyszer kell)
+   – A program nem az App Store-ból jön, ezért a Mac elsőre nem engedi megnyitni.
    – Kattints duplán az appra → „Nem nyitható meg” → Kész.
    – Rendszerbeállítások → Adatvédelem és biztonság → lent: „A Szalagfelvevő le lett tiltva…”
-     → „Megnyitás mindenképp” → jelszó. Ezt csak egyszer kell.
+     → „Megnyitás mindenképp” → jelszó.
 
-4. HASZNÁLAT
+3. HASZNÁLAT
    – Az Elgato Video Capture programot NE nyisd meg mellette (egyszerre csak egy használhatja).
-   – S-Video kábelnél a „Bemenet” résznél válaszd az „S-Video”-t;
-     a hang ilyenkor is a piros-fehér RCA-ról jön.
-   – Formátum: „HD 1080p · HEVC (kisebb fájl)” – kb. 1,8 GB / óra.
-     Régi gépeken lejátszandó fájlhoz: „HD 1080p · felskálázva” (kb. 2,5 GB / óra).
-   – Ha a kép furcsa/zajos lenne: lépj ki az appból, húzd ki az Elgatót 10 mp-re, dugd vissza.
+   – S-Video kábelnél a „Bemenet” résznél válaszd az „S-Video”-t; a hang ilyenkor is a piros-fehér RCA-ról jön.
+   – Formátum: „1080p HD · HEVC · 50 kép/mp” – kb. 1,8 GB / óra.
+     Régebbi, kétmagos Intel gépen a „720p HD · HEVC · 50 kép/mp” ajánlott.
+   – Ha a kép furcsa vagy zajos: lépj ki a programból, húzd ki az Elgatót 10 mp-re, dugd vissza.
+
+4. FRISSÍTÉS
+   – Ha új verzió van, a programban megjelenik a „Frissítés” gomb (vagy menü: Frissítések keresése…).
+     Felvétel közben nem frissít. Pendrive-ra csak az első telepítéshez van szükség.

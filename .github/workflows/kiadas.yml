@@ -1,0 +1,98 @@
+# Kiadás: egy vX.Y címke feltöltésekor lefordítja a Szalagfelvevőt (Apple Silicon + Intel),
+# a statikus ffmpeg-et, elkészíti
+#   - a beépített frissítő csomagját (kiadas/Szalagfelvevo-X.Y.zip + latest.json a main ágon),
+#   - a pendrive-os telepítőt ffmpeg-gel (Szalagfelvevo-X.Y-telepito.dmg, a GitHub Releases alatt).
+name: Kiadás
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Közzététel (latest.json + Release)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Eszközök
+        run: brew install nasm pkg-config
+      - name: ffmpeg gyorsítótár
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: ffbuild/ffmpeg-*
+          key: ffmpeg-7.1.1-x264stable-v1-${{ hashFiles('scripts/build_ffmpeg.sh') }}
+      - name: ffmpeg (arm64 + x86_64)
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/build_ffmpeg.sh arm64 ffbuild
+          bash scripts/build_ffmpeg.sh x86_64 ffbuild
+      - name: ffmpeg univerzális + ellenőrzés
+        run: |
+          lipo -create ffbuild/ffmpeg-arm64 ffbuild/ffmpeg-x86_64 -output ffbuild/ffmpeg
+          lipo -info ffbuild/ffmpeg
+          F=ffbuild/ffmpeg
+          $F -hide_banner -version | head -1
+          for e in libx264 h264_videotoolbox hevc_videotoolbox ffv1 aac pcm_s16le; do $F -hide_banner -encoders | grep -q " $e " || { echo "HIÁNYZIK: $e"; exit 1; }; done
+          for f in bwdif hqdn3d scale unsharp drawbox crop setfield setsar; do $F -hide_banner -filters | grep -q " $f " || { echo "HIÁNYZIK: $f"; exit 1; }; done
+          # a HD lánc szűrői (kódolás nélkül)
+          $F -hide_banner -f lavfi -i testsrc2=size=720x576:rate=25 -t 1 \
+            -vf "setfield=tff,drawbox=x=0:y=ih-10:w=iw:h=10:color=black:t=fill,bwdif=mode=send_field:parity=tff:deint=all,crop=694:558:12:6,hqdn3d=1.5:1.5:3:3,scale=1440:1080:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709,unsharp=3:3:0.4:3:3:0,setsar=1,format=nv12" \
+            -fps_mode passthrough -f null -
+          arch -x86_64 $F -hide_banner -version | head -1 || echo "(Rosetta nem elérhető – x86_64 futtatás kihagyva)"
+      - name: Verzió
+        id: v
+        run: |
+          V=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\([0-9.]*\)<.*/\1/p' app/build.sh)
+          B=$(sed -n 's/.*CFBundleVersion<\/key><string>\([0-9]*\)<.*/\1/p' app/build.sh)
+          echo "ver=$V" >> $GITHUB_OUTPUT; echo "build=$B" >> $GITHUB_OUTPUT
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$V" ]; then echo "A címke ($GITHUB_REF_NAME) nem egyezik a verzióval (v$V)"; exit 1; fi
+      - name: Program (frissítő csomag, ffmpeg nélkül)
+        run: |
+          bash app/build.sh --no-install
+          mkdir -p dist
+          ditto -c -k --keepParent "app/build/Szalagfelvevő.app" "dist/Szalagfelvevo-${{ steps.v.outputs.ver }}.zip"
+      - name: Pendrive-os telepítő (ffmpeg-gel)
+        run: |
+          FFMPEG_BIN="$PWD/ffbuild/ffmpeg" bash app/build.sh --no-install
+          D=dmgroot; rm -rf $D; mkdir $D
+          ditto "app/build/Szalagfelvevő.app" "$D/Szalagfelvevő.app"
+          ln -s /Applications "$D/Programok (Applications)"
+          cp TELEPITES.txt "$D/OLVASS_EL.txt"
+          hdiutil create -volname "Szalagfelvevő ${{ steps.v.outputs.ver }}" -srcfolder $D -ov -format UDZO \
+            "dist/Szalagfelvevo-${{ steps.v.outputs.ver }}-telepito.dmg"
+          codesign -v --deep "$D/Szalagfelvevő.app"
+          ls -la dist; shasum -a 256 dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: szalagfelvevo-${{ steps.v.outputs.ver }}
+          path: dist/*
+      - name: Közzététel
+        if: github.ref_type == 'tag' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.ver }}; B=${{ steps.v.outputs.build }}
+          Z="dist/Szalagfelvevo-$V.zip"
+          NOTES="kiadas/jegyzet-$V.txt"; [ -f "$NOTES" ] || { echo "Szalagfelvevő $V" > /tmp/n.txt; NOTES=/tmp/n.txt; }
+          gh release create "v$V" "dist/Szalagfelvevo-$V-telepito.dmg" "$Z" --title "Szalagfelvevő $V" --notes-file "$NOTES" || \
+            gh release upload "v$V" "dist/Szalagfelvevo-$V-telepito.dmg" "$Z" --clobber
+          git fetch origin main && git checkout main && git pull --ff-only origin main
+          cp "$Z" kiadas/
+          python3 - "$V" "$B" "$Z" "$NOTES" <<'PY'
+          import json,sys,os,hashlib
+          v,b,z,n=sys.argv[1:5]
+          d=open(z,'rb').read()
+          json.dump({"version":v,"build":int(b),"file":os.path.basename(z),"size":len(d),
+                     "sha256":hashlib.sha256(d).hexdigest(),"notes":open(n,encoding='utf-8').read().strip()},
+                    open("kiadas/latest.json","w"),ensure_ascii=False,indent=2)
+          PY
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kiadas/ && git commit -m "Kiadás: Szalagfelvevő $V (automatikus)" && git push origin main

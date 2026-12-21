@@ -1,0 +1,4 @@
+Szalagfelvevő 1.7
+• Intel processzoros Maceken is fut (univerzális program).
+• A pendrive-os telepítő tartalmazza az ffmpeg-et, Homebrew nem kell hozzá.
+• Az „Eredeti 576p · HEVC” formátum hardveres kódolást használ (gyorsabb, kisebb fájl).

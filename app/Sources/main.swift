@@ -11,7 +11,32 @@ import CoreVideo
 // MARK: - Segédek
 
 enum Tools {
+    /// Saját (a programmal együtt telepített) ffmpeg helye; frissítéskor sem vész el.
+    static let supportFFmpeg = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Szalagfelvevo/ffmpeg").path
+
+    /// A pendrive-os telepítő a programba csomagolt ffmpeg-et hozza. Első indításkor átmásoljuk az
+    /// Application Support mappába, mert a beépített frissítő (ffmpeg nélküli csomag) lecseréli a programot.
+    static func installBundledFFmpeg() {
+        guard let b = Bundle.main.path(forResource: "ffmpeg", ofType: nil) else { return }
+        let fm = FileManager.default
+        let sz = { (p: String) in (try? fm.attributesOfItem(atPath: p)[.size] as? NSNumber)?.int64Value ?? -1 }
+        if fm.isExecutableFile(atPath: supportFFmpeg) && sz(supportFFmpeg) == sz(b) { return }
+        do {
+            try fm.createDirectory(atPath: (supportFFmpeg as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? fm.removeItem(atPath: supportFFmpeg)
+            try fm.copyItem(atPath: b, toPath: supportFFmpeg)
+            _ = chmod(supportFFmpeg, 0o755)
+            Log.write("ffmpeg átmásolva: \(supportFFmpeg)")
+        } catch { Log.write("ffmpeg másolása sikertelen: \(error.localizedDescription)") }
+    }
+
     static func find(_ name: String) -> String? {
+        if name == "ffmpeg" {
+            installBundledFFmpeg()
+            if let b = Bundle.main.path(forResource: "ffmpeg", ofType: nil), FileManager.default.isExecutableFile(atPath: b) { return b }
+            if FileManager.default.isExecutableFile(atPath: supportFFmpeg) { return supportFFmpeg }
+        }
         for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
             let p = "\(dir)/\(name)"
             if FileManager.default.isExecutableFile(atPath: p) { return p }
@@ -120,7 +145,7 @@ enum Preset: String, CaseIterable, Identifiable {
         switch self {
         case .hd1080hevc: return "kb. 1,7–2 GB / óra"
         case .hd720hevc:  return "kb. 1,1–1,3 GB / óra"
-        case .h265p50:    return "kb. 1,5–2,2 GB / óra"
+        case .h265p50:    return "kb. 1,1–1,3 GB / óra"
         case .hd1080:     return "kb. 2,5–3 GB / óra"
         case .h264p50:    return "kb. 2,5–3,5 GB / óra"
         case .h264i:      return "kb. 3–4 GB / óra"
@@ -129,7 +154,7 @@ enum Preset: String, CaseIterable, Identifiable {
     }
     var gbPerHour: Double {
         switch self {
-        case .hd1080hevc: return 2.0; case .hd720hevc: return 1.3; case .h265p50: return 2.2
+        case .hd1080hevc: return 2.0; case .hd720hevc: return 1.3; case .h265p50: return 1.3
         case .hd1080: return 2.8; case .h264p50: return 3.5; case .h264i: return 4; case .ffv1: return 35
         }
     }
@@ -480,8 +505,9 @@ final class Recorder {
                      "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]
         case .h265p50:
             vf += ["bwdif=mode=send_field:parity=tff:deint=all"] + crop + back576 + ["setsar=16/15", "format=yuv420p"]
-            args += ["-vf", vf.joined(separator: ","), "-c:v", "libx265", "-preset", "fast", "-crf", "21",
-                     "-x265-params", "log-level=error:vbv-maxrate=6000:vbv-bufsize=12000:keyint=100",
+            // Hardveres HEVC (Apple Silicon és 7. generációs Intel is tudja): gyors, a gyengébb gépeken is.
+            args += ["-vf", vf.joined(separator: ","), "-c:v", "hevc_videotoolbox", "-profile:v", "main",
+                     "-b:v", "2500k", "-maxrate", "4M", "-bufsize", "6M", "-g", "100",
                      "-tag:v", "hvc1", "-aspect", "4:3"] + color
         case .h264i:
             vf += ["scale=interl=1:flags=lanczos", "format=yuv420p", "setsar=16/15"]
