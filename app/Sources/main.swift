@@ -26,6 +26,14 @@ enum Tools {
         return 0
     }
     static func gb(_ b: Int64) -> String { String(format: "%.1f GB", Double(b) / 1_000_000_000) }
+    /// 30 → „30 perc után”, 90 → „1,5 óra után”, 360 → „6 óra után”
+    static func durationLabel(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes) perc után" }
+        let h = Double(minutes) / 60
+        let t = h == h.rounded() ? String(Int(h)) : String(format: "%.1f", h).replacingOccurrences(of: ".", with: ",")
+        return "\(t) óra után"
+    }
+
     static func hms(_ s: Double) -> String {
         let t = Int(s); return String(format: "%d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60)
     }
@@ -85,42 +93,60 @@ enum Log {
 // MARK: - Formátumok
 
 enum Preset: String, CaseIterable, Identifiable {
-    case h264p50, hd1080, hd1080hevc, h265p50, h264i, ffv1
+    // A sorrend a menü sorrendje. A rawValue-k a mentett beállítások miatt változatlanok.
+    case hd1080hevc, hd720hevc, h265p50, hd1080, h264p50, h264i, ffv1
     var id: String { rawValue }
+    static let standard: Preset = .hd1080hevc
     var title: String {
         switch self {
-        case .h264p50: return "H.264 · 50p (ajánlott)"
-        case .hd1080:  return "HD 1080p · felskálázva"
-        case .hd1080hevc: return "HD 1080p · HEVC (kisebb fájl)"
-        case .h265p50: return "H.265 · 50p, kisebb fájl"
-        case .h264i:   return "H.264 · 50i archív"
-        case .ffv1:    return "FFV1 · veszteségmentes"
+        case .hd1080hevc: return "1080p HD · HEVC · 50 kép/mp (ajánlott)"
+        case .hd720hevc:  return "720p HD · HEVC · 50 kép/mp"
+        case .h265p50:    return "Eredeti 576p · HEVC · 50 kép/mp"
+        case .hd1080:     return "1080p HD · H.264 · 50 kép/mp (régi gépekre)"
+        case .h264p50:    return "Eredeti 576p · H.264 · 50 kép/mp (régi gépekre)"
+        case .h264i:      return "Archív · eredeti 576i félképes · H.264"
+        case .ffv1:       return "Archív · veszteségmentes FFV1 (nagyon nagy)"
+        }
+    }
+    /// Rövid felbontás-leírás a súgóhoz.
+    var size: String {
+        switch self {
+        case .hd1080hevc, .hd1080: return "1440×1080 képpont"
+        case .hd720hevc: return "960×720 képpont"
+        default: return "720×576 képpont"
         }
     }
     var estimate: String {
         switch self {
-        case .h264p50: return "kb. 2,5–3,5 GB / óra"
-        case .hd1080:  return "kb. 2,5–3 GB / óra"
         case .hd1080hevc: return "kb. 1,7–2 GB / óra"
-        case .h265p50: return "kb. 1,5–2,2 GB / óra"
-        case .h264i:   return "kb. 3–4 GB / óra"
-        case .ffv1:    return "kb. 25–35 GB / óra"
+        case .hd720hevc:  return "kb. 1,1–1,3 GB / óra"
+        case .h265p50:    return "kb. 1,5–2,2 GB / óra"
+        case .hd1080:     return "kb. 2,5–3 GB / óra"
+        case .h264p50:    return "kb. 2,5–3,5 GB / óra"
+        case .h264i:      return "kb. 3–4 GB / óra"
+        case .ffv1:       return "kb. 25–35 GB / óra"
         }
     }
     var gbPerHour: Double {
-        switch self { case .h264p50: return 3.5; case .hd1080: return 2.8; case .hd1080hevc: return 2.0; case .h265p50: return 2.2; case .h264i: return 4; case .ffv1: return 35 }
+        switch self {
+        case .hd1080hevc: return 2.0; case .hd720hevc: return 1.3; case .h265p50: return 2.2
+        case .hd1080: return 2.8; case .h264p50: return 3.5; case .h264i: return 4; case .ffv1: return 35
+        }
     }
+    var isHD: Bool { self == .hd1080 || self == .hd1080hevc || self == .hd720hevc }
+    var isHEVC: Bool { self == .h265p50 || self == .hd1080hevc || self == .hd720hevc }
     /// Csak a lejátszásra szánt (50p, HD) formátumoknál vágjuk le a fekete széleket; az archív formátumok érintetlenek.
-    var canCrop: Bool { self == .h264p50 || self == .h265p50 || self == .hd1080 || self == .hd1080hevc }
+    var canCrop: Bool { self != .h264i && self != .ffv1 }
     var finalExt: String { self == .ffv1 ? "mkv" : "mp4" }
     var help: String {
         switch self {
-        case .h264p50: return "Félképek szétválasztva (bwdif), 50 kép/mp: folyamatos mozgás bármilyen lejátszón, TV-n, telefonon."
-        case .hd1080:  return "1440×1080 (4:3 HD), enyhe zajszűréssel és élesítéssel, már felvétel közben – utólag nem kell konvertálni."
-        case .hd1080hevc: return "Ugyanaz a HD kép HEVC-vel, kb. harmadával kisebb fájl. Lejátssza: Mac, iPhone, újabb okostévék, Windows 10/11 (esetleg az ingyenes HEVC-bővítménnyel). Régi gépekre a sima HD-t válaszd."
-        case .h265p50: return "Mint az ajánlott, de HEVC kódolással kb. harmadával kisebb. Nagyon régi gépek nem mindig játsszák le."
-        case .h264i:   return "Az eredeti félképes jel, helyesen megjelölve. Utólagos feljavításhoz (Videó Feljavító) ez a legjobb kiindulás."
-        case .ffv1:    return "Bitre pontos, tömörítetlen minőség. Csak ha valamit később nagyon alaposan javítani kell."
+        case .hd1080hevc: return "Felskálázott HD kép enyhe zajszűréssel és élesítéssel, kis fájlméret. Lejátssza: Mac, iPhone, újabb okostévék, Windows 10/11 (esetleg az ingyenes HEVC-bővítménnyel)."
+        case .hd720hevc:  return "Mint az 1080p, de kisebb HD felbontás és még kisebb fájl. Jó választás, ha a hely szűkös."
+        case .h265p50:    return "A szalag eredeti felbontása, felskálázás nélkül, kis fájlméret."
+        case .hd1080:     return "Ugyanaz a HD kép H.264-gyel: nagyobb fájl, de minden régi gép és TV is lejátssza."
+        case .h264p50:    return "Eredeti felbontás H.264-gyel: nagyobb fájl, de minden régi gép és TV is lejátssza."
+        case .h264i:      return "Az eredeti félképes jel, helyesen megjelölve. Utólagos feljavításhoz ez a legjobb kiindulás."
+        case .ffv1:       return "Bitre pontos, tömörítetlen minőség. Csak ha valamit később nagyon alaposan javítani kell."
         }
     }
 }
@@ -435,13 +461,17 @@ final class Recorder {
             vf += ["bwdif=mode=send_field:parity=tff:deint=all"] + crop + back576 + ["setsar=16/15", "format=yuv420p"]
             args += ["-vf", vf.joined(separator: ","), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
                      "-maxrate", "9M", "-bufsize", "18M", "-g", "100", "-aspect", "4:3"] + color
-        case .hd1080, .hd1080hevc:
+        case .hd1080, .hd1080hevc, .hd720hevc:
+            let (w, h) = preset == .hd720hevc ? (960, 720) : (1440, 1080)
             vf += ["bwdif=mode=send_field:parity=tff:deint=all"] + crop + ["hqdn3d=1.5:1.5:3:3",
-                   "scale=1440:1080:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709",
+                   "scale=\(w):\(h):flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709",
                    "unsharp=3:3:0.4:3:3:0", "setsar=1", "format=nv12"]
             args += ["-filter_threads", "4", "-vf", vf.joined(separator: ",")]
             if preset == .hd1080 {
                 args += ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", "6M", "-maxrate", "8M", "-bufsize", "12M"]
+            } else if preset == .hd720hevc {
+                // 720p: a 4 Mbit/s 1080p-vel arányos (~45 %), kb. 1,2 GB/óra
+                args += ["-c:v", "hevc_videotoolbox", "-profile:v", "main", "-b:v", "2500k", "-maxrate", "4M", "-bufsize", "6M", "-tag:v", "hvc1"]
             } else {
                 // fix 4 Mbit/s (mérve: SSIM ≈ 0,953, kb. 1,8 GB/óra; az állandó minőség zajos szalagon túl nagy fájlt adott)
                 args += ["-c:v", "hevc_videotoolbox", "-profile:v", "main", "-b:v", "4M", "-maxrate", "6M", "-bufsize", "8M", "-tag:v", "hvc1"]
@@ -566,7 +596,7 @@ final class Recorder {
             let r = Process()
             r.executableURL = URL(fileURLWithPath: ffmpeg)
             r.arguments = ["-hide_banner", "-loglevel", "error", "-y", "-i", work.path, "-map", "0", "-c", "copy"]
-                + ((preset == .h265p50 || preset == .hd1080hevc) ? ["-tag:v", "hvc1"] : [])
+                + (preset.isHEVC ? ["-tag:v", "hvc1"] : [])
                 + ["-movflags", "+faststart", fin.path]
             r.standardOutput = FileHandle.nullDevice
             let rErr = Pipe(); r.standardError = rErr
@@ -632,7 +662,7 @@ final class AppModel: ObservableObject {
     @Published var input: Int = UserDefaults.standard.integer(forKey: "input") {
         didSet { UserDefaults.standard.set(input, forKey: "input"); applyInput() }
     }
-    @Published var preset: Preset = Preset(rawValue: UserDefaults.standard.string(forKey: "preset") ?? "") ?? .h264p50 {
+    @Published var preset: Preset = Preset(rawValue: UserDefaults.standard.string(forKey: "preset") ?? "") ?? Preset.standard {
         didSet { UserDefaults.standard.set(preset.rawValue, forKey: "preset") }
     }
     var previewCrop: Bool { cropEdges && preset.canCrop }
@@ -939,7 +969,7 @@ final class AppModel: ObservableObject {
         if noPictureStopMinutes > 0, let t = noSignalSince, Date().timeIntervalSince(t) > Double(noPictureStopMinutes * 60) {
             stopRecording(reason: "\(noPictureStopMinutes) perce nincs kép (vége a szalagnak), a felvétel leállt.")
         } else if autoStopMinutes > 0 && elapsed >= Double(autoStopMinutes * 60) {
-            stopRecording(reason: "Elérte a beállított \(autoStopMinutes) percet, a felvétel leállt.")
+            stopRecording(reason: "Elérte a beállított időt (\(Tools.durationLabel(autoStopMinutes).replacingOccurrences(of: " után", with: ""))), a felvétel leállt.")
         }
     }
 
@@ -1027,7 +1057,7 @@ final class AppModel: ObservableObject {
         guard let ff = ffmpegPath else { return }
         status = "Vágás…"
         let tmp = f.deletingLastPathComponent().appendingPathComponent(".vagas_" + f.lastPathComponent)
-        let hevc = recorder.preset == .h265p50 || recorder.preset == .hd1080hevc
+        let hevc = recorder.preset.isHEVC
         var args = ["-hide_banner", "-loglevel", "error", "-y"]
         if start > 0.05 { args += ["-ss", String(format: "%.3f", start)] }
         args += ["-i", f.path, "-t", String(format: "%.3f", end - start), "-map", "0", "-c", "copy"]
@@ -1270,10 +1300,15 @@ struct ContentView: View {
                             Spacer()
                             Button("Mappa…") { m.chooseFolder() }.disabled(m.recording)
                         }
+                        Text("Formátum (felbontás · tömörítés)").font(.caption).foregroundColor(.secondary)
                         Picker("Formátum", selection: $m.preset) {
-                            ForEach(Preset.allCases) { Text($0.title).tag($0) }
-                        }.disabled(m.recording)
-                        Text("\(m.preset.help) (\(m.preset.estimate))").font(.caption).foregroundColor(.secondary)
+                            ForEach(Preset.allCases) { p in
+                                Text(p.title).tag(p)
+                                if p == .h265p50 || p == .h264p50 { Divider() }
+                            }
+                        }.labelsHidden().disabled(m.recording)
+                        .frame(maxWidth: .infinity)
+                        Text("\(m.preset.size). \(m.preset.help) (\(m.preset.estimate))").font(.caption).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Toggle("Fejváltási zaj elfedése a kép alján", isOn: $m.maskBottom).disabled(m.recording)
                         Toggle("Fekete szélek levágása", isOn: $m.cropEdges).disabled(m.recording || !m.preset.canCrop)
@@ -1283,7 +1318,7 @@ struct ContentView: View {
                         }
                         Picker("Automatikus leállítás", selection: $m.autoStopMinutes) {
                             Text("Nincs").tag(0)
-                            ForEach([30, 60, 90, 120, 180, 240], id: \.self) { Text("\($0) perc után").tag($0) }
+                            ForEach([30, 60, 90, 120, 180, 240, 300, 360], id: \.self) { Text(Tools.durationLabel($0)).tag($0) }
                         }
                         Picker("Leállítás, ha nincs kép", selection: $m.noPictureStopMinutes) {
                             Text("Soha").tag(0)
