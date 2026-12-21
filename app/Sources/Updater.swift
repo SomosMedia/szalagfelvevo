@@ -369,7 +369,10 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
         Log.write("Frissítés: segédfolyamat elindítva (PID \(pid)), kilépés a szokásos úton…")
         phase = .installing
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+        // NEM a fő dispatch sorból hívjuk a terminate-et: az AppKit a kilépés-válaszra várva nem engedné
+        // lefutni a fő sor további blokkjait (az eszköz bezárásának visszajelzését), és a program beragadna.
+        // A performSelector a futási ciklus időzítőjén keresztül hív, így a fő sor szabad marad.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0.3)
     }
 
     /// Új munkamenetben (setsid) indítja, hogy a program kilépése ne vigye magával.
@@ -424,7 +427,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     n=0
     while kill -0 "$PID" 2>/dev/null; do
       n=$((n+1))
-      if [ "$n" -gt 240 ]; then sleep 1; log "HIBA: a program (PID $PID) 120 mp alatt sem lépett ki – a frissítés elmarad"; rm -rf "$WORK"; exit 1; fi
+      if [ "$n" -gt 240 ]; then sleep 1; log "HIBA: a program (PID $PID) 120 mp alatt sem lépett ki – a frissítés elmarad"; rm -rf "$WORK"; /usr/bin/osascript -e 'display alert "A Szalagfelvevő frissítése nem sikerült" message "A program nem lépett ki időben. Lépj ki belőle (Cmd-Q), indítsd újra, és nyomd meg újra a Frissítés gombot."' >/dev/null 2>&1 & exit 1; fi
       sleep 0.5
     done
     log "A program (PID $PID) kilépett $((n/2)) mp után; csere ($MODE mód): $NEW -> $DEST"

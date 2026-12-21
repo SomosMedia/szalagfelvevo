@@ -514,11 +514,15 @@ final class Recorder {
             self?.stateLock.lock(); self?.stderrTail = String(((self?.stderrTail ?? "") + s).suffix(2000)); self?.stateLock.unlock()
             Log.write("ffmpeg: \(s.trimmingCharacters(in: .whitespacesAndNewlines).suffix(500))")
         }
+        // A pipe-ok szülőoldali végei ne öröklődjenek a gyermekfolyamatba: különben az ffmpeg saját maga
+        // tartja nyitva a bemenete író végét, és ha a program összeomlik, soha nem kap EOF-ot (árva ffmpeg).
+        _ = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(errPipe.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
         try p.run()
         proc = p
         Log.write("Felvétel indul: \(work.path) formátum=\(preset.rawValue) hang=\(withAudio)")
 
-        let vfd = dup(inPipe.fileHandleForWriting.fileDescriptor)
+        let vfd = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_DUPFD_CLOEXEC, 0)
         try? inPipe.fileHandleForWriting.close()
         guard emcap_record_start(dev, vfd, withAudio ? -2 : -1) == 0 else {
             p.terminate()
