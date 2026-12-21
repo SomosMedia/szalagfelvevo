@@ -43,7 +43,7 @@ jobs:
           for e in libx264 h264_videotoolbox hevc_videotoolbox ffv1 aac pcm_s16le; do $F -hide_banner -encoders | grep -q " $e " || { echo "HIÁNYZIK: $e"; exit 1; }; done
           for f in bwdif hqdn3d scale unsharp drawbox crop setfield setsar; do $F -hide_banner -filters | grep -q " $f " || { echo "HIÁNYZIK: $f"; exit 1; }; done
           # a HD lánc szűrői (kódolás nélkül)
-          $F -hide_banner -f lavfi -i testsrc2=size=720x576:rate=25 -t 1 \
+          $F -hide_banner -f rawvideo -video_size 720x576 -pixel_format uyvy422 -framerate 25 -i /dev/zero -frames:v 25 \
             -vf "setfield=tff,drawbox=x=0:y=ih-10:w=iw:h=10:color=black:t=fill,bwdif=mode=send_field:parity=tff:deint=all,crop=694:558:12:6,hqdn3d=1.5:1.5:3:3,scale=1440:1080:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709,unsharp=3:3:0.4:3:3:0,setsar=1,format=nv12" \
             -fps_mode passthrough -f null -
           arch -x86_64 $F -hide_banner -version | head -1 || echo "(Rosetta nem elérhető – x86_64 futtatás kihagyva)"
