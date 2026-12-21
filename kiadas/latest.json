@@ -1,8 +1,8 @@
 {
-  "version": "1.4",
-  "build": 7,
-  "file": "Szalagfelvevo-1.4.zip",
-  "size": 868882,
-  "sha256": "105161b1a92be3cefe7d4424ab544ed1dbb829e3ab75d69460ed68af580e12f6",
-  "notes": "Szalagfelvevő 1.4\n• Javítva: kilépéskor a program néha összeomlott.\n• Javítva: egyes Elgato egységeknél csíkos kép jelent meg (a program most mindig rendesen elindítja az eszközt)."
+  "version": "1.5",
+  "build": 8,
+  "file": "Szalagfelvevo-1.5.zip",
+  "size": 872099,
+  "sha256": "11840f3e06af96f0c08ba350559564344da2b90d11f302b23a1c8d068ffa162a",
+  "notes": "Szalagfelvevő 1.5\n• Egyértelmű formátumnevek: felbontás · tömörítés · képkocka/mp.\n• Új formátum: 720p HD · HEVC (kb. 1,2 GB/óra).\n• Alapformátum: 1080p HD · HEVC · 50 kép/mp.\n• Automatikus leállítás: 4, 5 és 6 óra is választható."
 }
