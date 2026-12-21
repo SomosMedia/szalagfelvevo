@@ -1,8 +1,8 @@
 {
-  "version": "1.5",
-  "build": 8,
-  "file": "Szalagfelvevo-1.5.zip",
-  "size": 872099,
-  "sha256": "11840f3e06af96f0c08ba350559564344da2b90d11f302b23a1c8d068ffa162a",
-  "notes": "Szalagfelvevő 1.5\n• Egyértelmű formátumnevek: felbontás · tömörítés · képkocka/mp.\n• Új formátum: 720p HD · HEVC (kb. 1,2 GB/óra).\n• Alapformátum: 1080p HD · HEVC · 50 kép/mp.\n• Automatikus leállítás: 4, 5 és 6 óra is választható."
+  "version": "1.7",
+  "build": 10,
+  "file": "Szalagfelvevo-1.7.zip",
+  "size": 1271089,
+  "sha256": "1507d31ea5ccd32c36eaf492f20c62e55f93dea3bc44fa6ec06b13bc61014525",
+  "notes": "Szalagfelvevő 1.7\n• Intel processzoros Maceken is fut (univerzális program).\n• A pendrive-os telepítő tartalmazza az ffmpeg-et, Homebrew nem kell hozzá.\n• Az „Eredeti 576p · HEVC” formátum hardveres kódolást használ (gyorsabb, kisebb fájl)."
 }
