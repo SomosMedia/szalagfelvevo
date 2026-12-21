@@ -19,13 +19,13 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - name: Eszközök
         run: brew install nasm pkg-config
       - name: ffmpeg gyorsítótár
         id: ffcache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ffbuild/ffmpeg-*
           key: ffmpeg-7.1.1-x264stable-v1-${{ hashFiles('scripts/build_ffmpeg.sh') }}
@@ -70,7 +70,7 @@ jobs:
             "dist/Szalagfelvevo-${{ steps.v.outputs.ver }}-telepito.dmg"
           codesign -v --deep "$D/Szalagfelvevő.app"
           ls -la dist; shasum -a 256 dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: szalagfelvevo-${{ steps.v.outputs.ver }}
           path: dist/*

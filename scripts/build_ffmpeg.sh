@@ -26,8 +26,8 @@ cd "$W"
 
 if [ ! -d "ffmpeg-$FFV" ]; then curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$FFV.tar.xz" | tar xJ; fi
 cd "ffmpeg-$FFV"
-CROSS=(); [ "$A" != "$HOSTARCH" ] && CROSS=(--enable-cross-compile)
-./configure --prefix="$P" --arch="$A" --target-os=darwin "${CROSS[@]}" \
+CROSS=""; if [ "$A" != "$HOSTARCH" ]; then CROSS="--enable-cross-compile"; fi
+./configure --prefix="$P" --arch="$A" --target-os=darwin $CROSS \
   --cc="clang $CF" --cxx="clang++ $CF" --extra-ldflags="-arch $A -L$P/lib" --extra-cflags="-I$P/include" \
   --pkg-config-flags=--static --enable-static --disable-shared \
   --enable-gpl --enable-libx264 \
