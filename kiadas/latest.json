@@ -1,8 +1,8 @@
 {
-  "version": "1.8",
-  "build": 11,
-  "file": "Szalagfelvevo-1.8.zip",
-  "size": 1280643,
-  "sha256": "a1c2e2f62875ad8971610b6ff9df941a42ecc876147a6acfa019d2c554394bf1",
-  "notes": "Szalagfelvevő 1.8\n• Új „Színrendszer” választó (PAL / SECAM) a Bemenet alatt. Ha a kép szivárványos, soronként váltakozó színes csíkokkal, a kazetta SECAM (régi magyar tévéfelvételek): válts SECAM-ra. A váltás azonnal látszik az előnézeten."
+  "version": "1.9",
+  "build": 12,
+  "file": "Szalagfelvevo-1.9.zip",
+  "size": 1281235,
+  "sha256": "f86f860433752820db9d3b6cd6f5fcff9da0f60a40976beb7352e9bd1498a233",
+  "notes": "Szalagfelvevő 1.9\n• Javítva: frissítés után a Mac letilthatta az ffmpeg-et („Apple cannot check it…”), ezért a felvétel „A kódoló váratlanul leállt” hibával nem indult el. A program most induláskor ezt automatikusan rendbe teszi."
 }
