@@ -17,7 +17,17 @@ enum Tools {
 
     /// A pendrive-os telepítő a programba csomagolt ffmpeg-et hozza. Első indításkor átmásoljuk az
     /// Application Support mappába, mert a beépített frissítő (ffmpeg nélküli csomag) lecseréli a programot.
+    /// A böngészőből letöltött telepítő „karantén” jelölése a másolt ffmpeg-re is átkerül, és a Gatekeeper
+    /// ezt az önálló fájlt letiltja („Apple cannot check it…”). A saját másolatunkról mindig levesszük.
+    static func unquarantineSupportFFmpeg() {
+        if getxattr(supportFFmpeg, "com.apple.quarantine", nil, 0, 0, 0) >= 0 {
+            let r = removexattr(supportFFmpeg, "com.apple.quarantine", 0)
+            Log.write("ffmpeg karantén jelölés eltávolítva (\(r == 0 ? "ok" : "hiba \(errno)"))")
+        }
+    }
+
     static func installBundledFFmpeg() {
+        defer { unquarantineSupportFFmpeg() }
         guard let b = Bundle.main.path(forResource: "ffmpeg", ofType: nil) else { return }
         let fm = FileManager.default
         let sz = { (p: String) in (try? fm.attributesOfItem(atPath: p)[.size] as? NSNumber)?.int64Value ?? -1 }

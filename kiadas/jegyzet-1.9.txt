@@ -1,0 +1,2 @@
+Szalagfelvevő 1.9
+• Javítva: frissítés után a Mac letilthatta az ffmpeg-et („Apple cannot check it…”), ezért a felvétel „A kódoló váratlanul leállt” hibával nem indult el. A program most induláskor ezt automatikusan rendbe teszi.
