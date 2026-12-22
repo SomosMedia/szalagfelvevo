@@ -10,6 +10,7 @@ void cxk_interfaces(cxk_t *k, cxk_ifaces_t *out);
 void cxk_set_alt_sizes(cxk_t *k, int which, const int *sizes, int n, int ep);
 int cxk_init(cxk_t *k, int input, int pal);
 int cxk_set_input(cxk_t *k, int input);
+int cxk_set_norm(cxk_t *k, int pal);
 int cxk_set_picture(cxk_t *k, int brightness, int contrast, int saturation, int hue);
 int cxk_signal(cxk_t *k, unsigned int *status);
 int cxk_width(cxk_t *k);

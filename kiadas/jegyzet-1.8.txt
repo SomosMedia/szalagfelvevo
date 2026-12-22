@@ -1,0 +1,2 @@
+Szalagfelvevő 1.8
+• Új „Színrendszer” választó (PAL / SECAM) a Bemenet alatt. Ha a kép szivárványos, soronként váltakozó színes csíkokkal, a kazetta SECAM (régi magyar tévéfelvételek): válts SECAM-ra. A váltás azonnal látszik az előnézeten.

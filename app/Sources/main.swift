@@ -240,9 +240,10 @@ final class CaptureEngine {
         return nil
     }
 
-    func initDevice(input: Int, pal: Bool) -> Bool {
+    /// norm: 1 = PAL, 2 = SECAM
+    func initDevice(input: Int, norm: Int) -> Bool {
         guard let dev else { return false }
-        return emcap_init(dev, Int32(input), pal ? 1 : 0) == 0
+        return emcap_init(dev, Int32(input), Int32(norm)) == 0
     }
 
     func start() -> Bool {
@@ -692,6 +693,10 @@ final class AppModel: ObservableObject {
     @Published var input: Int = UserDefaults.standard.integer(forKey: "input") {
         didSet { UserDefaults.standard.set(input, forKey: "input"); applyInput() }
     }
+    /// Színrendszer: 1 = PAL (alap), 2 = SECAM (régi magyar felvételek)
+    @Published var colorSystem: Int = (UserDefaults.standard.integer(forKey: "colorsys") == 2) ? 2 : 1 {
+        didSet { UserDefaults.standard.set(colorSystem, forKey: "colorsys"); applyNorm() }
+    }
     @Published var preset: Preset = Preset(rawValue: UserDefaults.standard.string(forKey: "preset") ?? "") ?? Preset.standard {
         didSet { UserDefaults.standard.set(preset.rawValue, forKey: "preset") }
     }
@@ -825,13 +830,13 @@ final class AppModel: ObservableObject {
         reconnecting = true
         connected = false
         let eng = engine
-        let inp = input
+        let inp = input, norm = colorSystem
         var openErr: String?
         var ok = false, audio = false
         eng.ctl("csatlakozás", timeout: 25, {
             if eng.dev != nil { eng.close() }
             if let err = eng.open() { openErr = err; return }
-            ok = eng.initDevice(input: inp, pal: true) && eng.start()
+            ok = eng.initDevice(input: inp, norm: norm) && eng.start()
             audio = eng.dev.map { emcap_has_audio($0) != 0 } ?? false
         }, done: { [weak self] inTime in
             guard let self else { return }
@@ -848,7 +853,7 @@ final class AppModel: ObservableObject {
                 self.connected = ok
                 self.hasAudio = audio
                 self.status = ok ? "Csatlakoztatva" : "Az eszköz nem indult el. Húzd ki és dugd vissza, majd Újracsatlakozás."
-                Log.write(ok ? "Csatlakoztatva (bemenet: \(inp == 1 ? "S-Video" : "kompozit"), hang: \(audio))" : "Az eszköz nem indult el")
+                Log.write(ok ? "Csatlakoztatva (bemenet: \(inp == 1 ? "S-Video" : "kompozit"), \(norm == 2 ? "SECAM" : "PAL"), hang: \(audio))" : "Az eszköz nem indult el")
                 if ok { self.engine.flushPreview() }
             }
         })
@@ -913,6 +918,13 @@ final class AppModel: ObservableObject {
         let i = input, eng = engine
         Log.write("Bemenet: \(i == 1 ? "S-Video" : "kompozit")")
         eng.ctl("bemenet váltás", { if let d = eng.dev { _ = emcap_set_input(d, Int32(i)) } })
+    }
+
+    func applyNorm() {
+        guard connected, !quitting, engine.dev != nil else { return }
+        let n = colorSystem, eng = engine
+        Log.write("Színrendszer: \(n == 2 ? "SECAM" : "PAL")")
+        eng.ctl("színrendszer váltás", { if let d = eng.dev { _ = emcap_set_norm(d, Int32(n)) } })
     }
 
     private var slowTick = 0
@@ -1315,11 +1327,26 @@ struct ContentView: View {
                 UpdateBanner(updater: m.updater)
 
                 GroupBox("Bemenet") {
+                  VStack(alignment: .leading, spacing: 8) {
                     Picker("", selection: $m.input) {
                         Text("Kompozit (sárga RCA)").tag(0)
                         Text("S-Video").tag(1)
                     }.pickerStyle(.radioGroup).labelsHidden().disabled(m.recording)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        Text("Színrendszer")
+                        Picker("Színrendszer", selection: $m.colorSystem) {
+                            Text("PAL").tag(1)
+                            Text("SECAM").tag(2)
+                        }.pickerStyle(.segmented).labelsHidden().frame(width: 160)
+                        Spacer()
+                    }
+                    .help("A legtöbb kazetta PAL. Ha a kép színei szivárványosak, soronként váltakozó színes csíkokkal, a felvétel SECAM (régi magyar tévéfelvételek): válts SECAM-ra.")
+                    if m.colorSystem == 2 {
+                        Text("SECAM bekapcsolva. Ha a következő kazettán furcsák a színek, válts vissza PAL-ra.")
+                            .font(.caption).foregroundColor(.orange)
+                    }
+                  }
                 }
 
                 GroupBox("Mentés") {

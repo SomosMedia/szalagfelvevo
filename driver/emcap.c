@@ -516,7 +516,8 @@ static int decoder_std(emcap_t *c, int pal)
         saa_table(c, pal ? saa7113_50hz : saa7113_60hz);
     }
     int r = saa_r(c, 0x0e);
-    if (r >= 0) saa_w(c, 0x0e, (uint8_t)(r & 0x8f));   /* PAL BGDHI / NTSC M */
+    /* CSTD bits 6:4: 000 = PAL BGDHI / NTSC M, 101 = SECAM */
+    if (r >= 0) saa_w(c, 0x0e, (uint8_t)((r & 0x8f) | (pal == 2 ? 0x50 : 0x00)));
     return 0;
 }
 
@@ -531,6 +532,16 @@ int emcap_set_input(emcap_t *c, int input)
     if (r >= 0) saa_w(c, 0x09, (uint8_t)((r & 0x7f) | (input ? 0x80 : 0x00)));
     c->input = input;
     return 0;
+}
+
+int emcap_set_norm(emcap_t *c, int pal)
+{
+    if (!c) return -1;
+    c->pal = pal;
+    if (c->v2) return c->cx ? cxk_set_norm(c->cx, pal) : -1;
+    int r = saa_r(c, 0x0e);
+    if (r < 0) return r;
+    return saa_w(c, 0x0e, (uint8_t)((r & 0x8f) | (pal == 2 ? 0x50 : 0x00)));
 }
 
 int emcap_set_picture(emcap_t *c, int brightness, int contrast, int saturation, int hue)

@@ -53,11 +53,14 @@ emcap_t *emcap_open(emcap_log_cb log, void *log_ctx, char *err, size_t errlen);
 /* Print USB descriptors through the log callback. */
 void emcap_dump_descriptors(emcap_t *c);
 
-/* Full chip init. input: 0 = composite (RCA), 1 = S-Video. pal: 1 = PAL/SECAM 50 Hz, 0 = NTSC */
+/* Full chip init. input: 0 = composite (RCA), 1 = S-Video. pal: 1 = PAL, 2 = SECAM (both 50 Hz), 0 = NTSC */
 int emcap_init(emcap_t *c, int input, int pal);
 
 /* Switch input while running or idle. */
 int emcap_set_input(emcap_t *c, int input);
+
+/* Switch colour system while running or idle: 1 = PAL, 2 = SECAM. */
+int emcap_set_norm(emcap_t *c, int pal);
 
 /* Picture controls on the SAA7113 (defaults: 128, 71, 64, 0). */
 int emcap_set_picture(emcap_t *c, int brightness, int contrast, int saturation, int hue);

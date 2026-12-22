@@ -277,6 +277,17 @@ static void cxk_video_mux(struct cx231xx *dev, int index)
 	cxk_log_afe(dev, "after mux");
 }
 
+/* pal: 0 = NTSC, 1 = PAL (B/G/D/K/I), 2 = SECAM (old Hungarian / French recordings) */
+static v4l2_std_id cxk_norm(int pal)
+{
+	return pal == 2 ? V4L2_STD_SECAM : pal ? V4L2_STD_PAL : V4L2_STD_NTSC;
+}
+
+static unsigned cxk_fmt_nibble(int pal)
+{
+	return pal == 2 ? 0xcu : pal ? 4u : 1u;
+}
+
 static void set_norm(struct cx231xx *dev, v4l2_std_id norm)
 {
 	dev->norm = norm;
@@ -349,7 +360,7 @@ int cxk_init(cxk_t *k, int input, int pal)
 
 	/* cx231xx_register_analog_devices: default input, then the wanted norm */
 	cxk_video_mux(dev, 0);
-	set_norm(dev, pal ? V4L2_STD_PAL : V4L2_STD_NTSC);
+	set_norm(dev, cxk_norm(pal));
 	if (input)
 		cxk_video_mux(dev, input);
 
@@ -366,6 +377,19 @@ int cxk_set_input(cxk_t *k, int input)
 	if (input < 0 || input > 1)
 		return -EINVAL;
 	cxk_video_mux(k->dev, input);
+	return 0;
+}
+
+/* Switch the colour system at run time (PAL <-> SECAM). Re-routes the input so
+ * the cx25840 input_change() steps for the new standard run too. */
+int cxk_set_norm(cxk_t *k, int pal)
+{
+	struct cx231xx *dev = k->dev;
+	if (!dev->sd_cx25840)
+		return -ENODEV;
+	kshim_log(6, "cxk: colour system -> %s\n", pal == 2 ? "SECAM" : pal ? "PAL" : "NTSC");
+	set_norm(dev, cxk_norm(pal));
+	cxk_video_mux(dev, dev->video_input);
 	return 0;
 }
 
@@ -513,8 +537,10 @@ int cxk_is_configured(cxk_t *k, int pal)
 	r = cx231xx_read_i2c_data(dev, VID_BLK_I2C_ADDRESS, 0x400, 2, &v, 4);
 	if (r < 0)
 		return r;
-	if ((v & 0xf) != (pal ? 4u : 1u)) {
-		kshim_log(6, "cxk: VID 400=%08x (format %u) -> not configured for %s\n", v, v & 0xf, pal ? "PAL" : "NTSC");
+	/* 50 Hz: PAL (4) and SECAM (0xc) are both ours; the wanted one is set after
+	 * the warm attach (cxk_set_norm), never by a second full init. */
+	if (!(pal ? ((v & 0xf) == 4u || (v & 0xf) == 0xcu) : (v & 0xf) == 1u)) {
+		kshim_log(6, "cxk: VID 400=%08x (format %u) -> not configured for %s\n", v, v & 0xf, pal ? "PAL/SECAM" : "NTSC");
 		return 0;
 	}
 	for (a = 0x100; a <= 0x120; a += 4) {
@@ -536,7 +562,7 @@ int cxk_attach_warm(cxk_t *k, int input, int pal)
 
 	if (!dev->i2c_bus[0].dev)
 		setup_bus_structs(dev);
-	dev->norm = pal ? V4L2_STD_PAL : V4L2_STD_NTSC;
+	dev->norm = cxk_norm(pal);
 	dev->width = 720;
 	dev->height = pal ? 576 : 480;
 	dev->interlaced = 0;
@@ -550,6 +576,14 @@ int cxk_attach_warm(cxk_t *k, int input, int pal)
 		return -ENODEV;
 	cxd_mark_initialized(dev->sd_cx25840);
 	cxk_afe_elgato_fix(dev);	/* also heals a chip set up by an older version */
+	{
+		u32 v = 0;
+		if (cx231xx_read_i2c_data(dev, VID_BLK_I2C_ADDRESS, 0x400, 2, &v, 4) >= 0 &&
+		    (v & 0xf) != cxk_fmt_nibble(pal)) {
+			kshim_log(6, "cxk: warm chip on format %u, switching colour system\n", v & 0xf);
+			set_norm(dev, cxk_norm(pal));
+		}
+	}
 	return 0;
 }
 
@@ -586,7 +620,7 @@ int cxk_attach_noinit(cxk_t *k, int pal)
 	struct cx231xx *dev = k->dev;
 
 	setup_bus_structs(dev);
-	dev->norm = pal ? V4L2_STD_PAL : V4L2_STD_NTSC;
+	dev->norm = cxk_norm(pal);
 	dev->width = 720;
 	dev->height = pal ? 576 : 480;
 	return 0;
