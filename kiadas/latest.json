@@ -1,8 +1,8 @@
 {
-  "version": "1.9",
-  "build": 12,
-  "file": "Szalagfelvevo-1.9.zip",
-  "size": 1281235,
-  "sha256": "f86f860433752820db9d3b6cd6f5fcff9da0f60a40976beb7352e9bd1498a233",
-  "notes": "Szalagfelvevő 1.9\n• Javítva: frissítés után a Mac letilthatta az ffmpeg-et („Apple cannot check it…”), ezért a felvétel „A kódoló váratlanul leállt” hibával nem indult el. A program most induláskor ezt automatikusan rendbe teszi."
+  "version": "2.0",
+  "build": 13,
+  "file": "Szalagfelvevo-2.0.zip",
+  "size": 1315169,
+  "sha256": "4271ea39ef4b569ff6d2de57b11ffdb6d8648b2ad5e7124589188abbb642c9e1",
+  "notes": "Szalagfelvevő 2.0\n• Hangos értesítés: a felvétel végén a gép bemondja, melyik munkaállomás végzett (pl. „Végzett a 2-es munkaállomás”). Hiba miatti leállásnál is szól. Beállítás: „Értesítés” rész a jobb oldalon – írd be a gép számát (pl. 2), nyelv: magyar vagy angol, „Próba” gomb.\n• A munkaállomás neve megjelenik az ablak címsorában."
 }
