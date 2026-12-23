@@ -8,6 +8,79 @@ import AVKit
 import CoreMedia
 import CoreVideo
 
+// MARK: - Hangos bemondás
+
+/// Felvétel végén bemondja, melyik munkaállomás végzett (vagy állt le hibával).
+/// A Mac saját beszédhangját használja (internet nélkül is megy).
+final class Announcer {
+    static let shared = Announcer()
+    private let synth = AVSpeechSynthesizer()
+
+    static func voice(_ lang: String) -> AVSpeechSynthesisVoice? {
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(lang) }
+        return all.max { a, b in a.quality.rawValue < b.quality.rawValue } ?? AVSpeechSynthesisVoice(language: lang == "hu" ? "hu-HU" : "en-US")
+    }
+    static var hasHungarian: Bool { AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix("hu") } }
+
+    /// "2" → "2-es", "3" → "3-as", "5" → "5-ös", "6" → "6-os" (1–99)
+    static func huNumber(_ n: Int) -> String {
+        let ones = ["", "es", "es", "as", "es", "ös", "os", "es", "as", "es"]
+        let tens = ["", "es", "as", "as", "es", "es", "as", "es", "as", "es"]
+        let suf = n % 10 != 0 ? ones[n % 10] : (n == 100 ? "as" : tens[(n / 10) % 10])
+        return "\(n)-\(suf)"
+    }
+    /// névelő: „az 1-es”, „az 5-ös”, „az 50-es”, egyébként „a”
+    static func huArticle(_ n: Int) -> String { (n == 1 || n == 5 || (50...59).contains(n)) ? "az" : "a" }
+
+    /// „2”, „2-es”, „2. gép”, „Workstation 2”, „2-es munkaállomás” → 2; egyéb név → nil
+    static func stationNumber(_ name: String) -> Int? {
+        let digits = name.filter { $0.isNumber }
+        guard let n = Int(digits), (1...99).contains(n) else { return nil }
+        var rest = name.lowercased().filter { !$0.isNumber }
+        for w in ["munkaállomás", "munkaallomas", "workstation", "station", "gép", "gep", "számú", "es", "as", "os", "ös", "-", ".", " "] {
+            rest = rest.replacingOccurrences(of: w, with: "")
+        }
+        return rest.isEmpty ? n : nil
+    }
+
+    /// Rövid név a címsorba: „2-es munkaállomás” vagy a beírt név
+    static func label(_ raw: String) -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let n = stationNumber(name) { return "\(huNumber(n)) munkaállomás" }
+        return name
+    }
+
+    static func text(name raw: String, english: Bool, problem: Bool) -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let num = stationNumber(name)
+        if english {
+            let who = num.map { "Workstation \($0)" } ?? (name.isEmpty ? "The tape recorder" : name)
+            return problem ? "Attention! \(who) stopped recording because of an error." : "\(who) has finished."
+        }
+        let who: String
+        if let n = num { who = "\(huArticle(n)) \(huNumber(n)) munkaállomás" }
+        else if name.isEmpty { who = "a szalagfelvevő" }
+        else { who = name }
+        return problem ? "Figyelem! Hiba miatt leállt a felvétel: \(who)." : "Végzett \(who)."
+    }
+
+    func announce(name: String, english: Bool, problem: Bool, repeats: Int = 2) {
+        let useEnglish = english || !Self.hasHungarian
+        let t = Self.text(name: name, english: useEnglish, problem: problem)
+        Log.write("Bemondás: \(t)" + (english || Self.hasHungarian ? "" : " (nincs magyar hang, angolul)"))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [self] in   // a csengés után
+            synth.stopSpeaking(at: .immediate)
+            for i in 0..<max(1, repeats) {
+                let u = AVSpeechUtterance(string: t)
+                u.voice = Self.voice(useEnglish ? "en" : "hu")
+                u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
+                if i > 0 { u.preUtteranceDelay = 1.0 }
+                synth.speak(u)
+            }
+        }
+    }
+}
+
 // MARK: - Segédek
 
 enum Tools {
@@ -722,6 +795,16 @@ final class AppModel: ObservableObject {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/Szalagfelvételek")
     }() { didSet { UserDefaults.standard.set(folder.path, forKey: "folder") } }
     @Published var name = ""
+    /// A munkaállomás neve vagy száma a bemondáshoz (pl. „2” → „Végzett a 2-es munkaállomás”).
+    @Published var stationName: String = UserDefaults.standard.string(forKey: "station") ?? "" {
+        didSet { UserDefaults.standard.set(stationName, forKey: "station") }
+    }
+    @Published var announceOn: Bool = UserDefaults.standard.object(forKey: "announce") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(announceOn, forKey: "announce") }
+    }
+    @Published var announceEnglish: Bool = UserDefaults.standard.bool(forKey: "announceEN") {
+        didSet { UserDefaults.standard.set(announceEnglish, forKey: "announceEN") }
+    }
     @Published var autoStopMinutes = UserDefaults.standard.integer(forKey: "autostop") {
         didSet { UserDefaults.standard.set(autoStopMinutes, forKey: "autostop") }
     }
@@ -823,7 +906,7 @@ final class AppModel: ObservableObject {
     private func systemDidWake() {
         Log.write("A Mac felébredt – az USB eszközt újraindítom")
         if recording {
-            stopRecording(reason: "A Mac elaludt felvétel közben, ezért a felvételt lezártam. Az addig rögzített rész mentve.") { [weak self] in
+            stopRecording(reason: "A Mac elaludt felvétel közben, ezért a felvételt lezártam. Az addig rögzített rész mentve.", problem: true) { [weak self] in
                 self?.connect(reason: "ébredés alvásból")
             }
         } else if !finishing {
@@ -915,7 +998,7 @@ final class AppModel: ObservableObject {
 
     private func recoverHard(reason: String) {
         if recording {
-            stopRecording(reason: "Megszakadt a kép az eszközről (\(reason)), ezért a felvételt lezártam. Az addig rögzített rész mentve.") { [weak self] in
+            stopRecording(reason: "Megszakadt a kép az eszközről (\(reason)), ezért a felvételt lezártam. Az addig rögzített rész mentve.", problem: true) { [weak self] in
                 self?.connect(reason: reason)
             }
         } else if !finishing {
@@ -946,7 +1029,7 @@ final class AppModel: ObservableObject {
         let fm = FileManager.default
         freeSpace = Tools.freeBytes(fm.fileExists(atPath: folder.path) ? folder : folder.deletingLastPathComponent())
         if recording && freeSpace > 0 && freeSpace < 2_000_000_000 {
-            stopRecording(reason: "Elfogyóban a hely a lemezen (2 GB alatt), ezért a felvételt leállítottam és lezártam.")
+            stopRecording(reason: "Elfogyóban a hely a lemezen (2 GB alatt), ezért a felvételt leállítottam és lezártam.", problem: true)
         }
         watchdog()
         if engine.dev != nil, connected, !reconnecting, !quitting {
@@ -1012,7 +1095,7 @@ final class AppModel: ObservableObject {
         if let w = recorder.workURL, let a = try? FileManager.default.attributesOfItem(atPath: w.path),
            let s = a[.size] as? NSNumber { fileSize = s.int64Value }
         if !recorder.isAlive {
-            stopRecording(reason: "A kódoló váratlanul leállt: \(recorder.errorTail)")
+            stopRecording(reason: "A kódoló váratlanul leállt: \(recorder.errorTail)", problem: true)
             return
         }
         let picture = locked && !engine.pictureBlank
@@ -1051,7 +1134,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func stopRecording(reason: String? = nil, then: (() -> Void)? = nil) {
+    /// problem: hiba miatti leállás (bemondás: „hiba miatt leállt”). Kézi leállításnál nincs bemondás.
+    func stopRecording(reason: String? = nil, problem: Bool = false, then: (() -> Void)? = nil) {
         guard recording, let d = engine.dev, let ff = ffmpegPath else { then?(); return }
         recording = false
         finishing = true
@@ -1066,7 +1150,11 @@ final class AppModel: ObservableObject {
                 self.lastResultOK = ok
                 let head = reason.map { $0 + "\n" } ?? ""
                 self.lastResult = ok ? head + "Mentve: \(msg)" : head + msg
-                if ok { NSSound(named: "Glass")?.play() }
+                let isProblem = problem || !ok
+                if ok { NSSound(named: "Glass")?.play() } else { NSSound(named: "Basso")?.play() }
+                if self.announceOn && (reason != nil || isProblem) {
+                    Announcer.shared.announce(name: self.stationName, english: self.announceEnglish, problem: isProblem)
+                }
                 if ok, let f = self.recorder.finalURL {
                     self.lastFile = f
                     let tail = self.elapsed - self.lastContentAt
@@ -1397,6 +1485,35 @@ struct ContentView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
 
+                GroupBox {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Munkaállomás száma vagy neve (pl. 2)", text: $m.stationName)
+                            Toggle("Hangos bemondás a felvétel végén", isOn: $m.announceOn)
+                            Picker("Nyelv", selection: $m.announceEnglish) {
+                                Text("Magyar").tag(false)
+                                Text("English").tag(true)
+                            }.pickerStyle(.segmented).disabled(!m.announceOn)
+                            HStack {
+                                Button("Próba") {
+                                    Announcer.shared.announce(name: m.stationName, english: m.announceEnglish, problem: false, repeats: 1)
+                                }.disabled(!m.announceOn)
+                                Text("„\(Announcer.text(name: m.stationName, english: m.announceEnglish || !Announcer.hasHungarian, problem: false))”")
+                                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                            }
+                            if !m.announceEnglish && !Announcer.hasHungarian {
+                                Text("Ezen a gépen nincs magyar beszédhang, ezért angolul mondja be. Magyar hang: Rendszerbeállítások → Kisegítő lehetőségek → Felolvasott tartalom → Rendszerhang → Hangok kezelése → Magyar.")
+                                    .font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                            }
+                            Text("Ha a felvétel a szalag végén vagy a beállított időnél áll le, bemondja, hogy végzett. Hiba miatti leállásnál is szól. Kézi leállításnál nem.")
+                                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.top, 4)
+                    } label: {
+                        Label(m.stationName.isEmpty ? "Értesítés (munkaállomás neve)" : "Értesítés: \(Announcer.label(m.stationName))",
+                              systemImage: m.announceOn ? "speaker.wave.2" : "speaker.slash")
+                    }
+                }
+
                 if m.ffmpegPath == nil {
                     Text("Hiányzik az ffmpeg. Telepítés: Terminálban  brew install ffmpeg").foregroundColor(.red).font(.caption)
                 }
@@ -1530,6 +1647,7 @@ struct SzalagfelvevoApp: App {
         WindowGroup("Szalagfelvevő") {
             ContentView().environmentObject(model)
                 .onAppear { delegate.model = model }
+                .navigationTitle(model.stationName.trimmingCharacters(in: .whitespaces).isEmpty ? "Szalagfelvevő" : "Szalagfelvevő – \(Announcer.label(model.stationName))")
         }
         .windowResizability(.contentMinSize)
         .commands {

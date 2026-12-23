@@ -1,0 +1,3 @@
+Szalagfelvevő 2.0
+• Hangos értesítés: a felvétel végén a gép bemondja, melyik munkaállomás végzett (pl. „Végzett a 2-es munkaállomás”). Hiba miatti leállásnál is szól. Beállítás: „Értesítés” rész a jobb oldalon – írd be a gép számát (pl. 2), nyelv: magyar vagy angol, „Próba” gomb.
+• A munkaállomás neve megjelenik az ablak címsorában.
