@@ -707,11 +707,15 @@ final class Recorder {
             }
             if preset == .ffv1 || self.aborted { completion(true, work.path); return }
             progress("MP4 lezárása…")
+            // Rejtett ideiglenes néven zárunk le, és csak a kész fájlt nevezzük át .mp4-re: így egy mappát
+            // figyelő feltöltő (pl. Google Drive) sosem kap félkész, közben még változó fájlt.
+            let tmp = fin.deletingLastPathComponent().appendingPathComponent("." + fin.lastPathComponent + ".lezaras")
+            try? FileManager.default.removeItem(at: tmp)
             let r = Process()
             r.executableURL = URL(fileURLWithPath: ffmpeg)
             r.arguments = ["-hide_banner", "-loglevel", "error", "-y", "-i", work.path, "-map", "0", "-c", "copy"]
                 + (preset.isHEVC ? ["-tag:v", "hvc1"] : [])
-                + ["-movflags", "+faststart", fin.path]
+                + ["-movflags", "+faststart", "-f", "mp4", tmp.path]
             r.standardOutput = FileHandle.nullDevice
             let rErr = Pipe(); r.standardError = rErr
             self.stateLock.lock(); self.remux = r; self.stateLock.unlock()
@@ -720,21 +724,23 @@ final class Recorder {
             if started {
                 // kb. 1 perc / 10 GB a valóságban; bőven hagyunk időt, de nem végtelent
                 let size = ((try? FileManager.default.attributesOfItem(atPath: work.path)[.size]) as? NSNumber)?.doubleValue ?? 0
-                Recorder.waitOrKill(r, "ffmpeg (MP4 csomagolás)", timeout: max(120, size / 20_000_000))
+                // a faststart még egyszer átírja a fájlt: lassú lemezen 5 GB ~ több perc
+                Recorder.waitOrKill(r, "ffmpeg (MP4 csomagolás)", timeout: max(300, size / 8_000_000))
             }
             self.stateLock.lock(); self.remux = nil; self.stateLock.unlock()
             if let errData = try? rErr.fileHandleForReading.readToEnd(), let e = String(data: errData, encoding: .utf8), !e.isEmpty {
                 Log.write("MP4 csomagolás stderr: \(e.suffix(600))")
             }
             if started, r.terminationReason == .exit, r.terminationStatus == 0, !self.aborted,
-               let a = try? FileManager.default.attributesOfItem(atPath: fin.path),
-               let sz = a[.size] as? NSNumber, sz.int64Value > 0 {
+               let a = try? FileManager.default.attributesOfItem(atPath: tmp.path),
+               let sz = a[.size] as? NSNumber, sz.int64Value > 0,
+               (try? FileManager.default.moveItem(at: tmp, to: fin)) != nil {
                 try? FileManager.default.removeItem(at: work)
                 Log.write("Mentve: \(fin.path) (\(sz.int64Value) bájt)")
                 completion(true, fin.path)
             } else {
                 // a félkész MP4 nem használható; a MKV megmarad, az is lejátszható
-                if FileManager.default.fileExists(atPath: work.path) { try? FileManager.default.removeItem(at: fin) }
+                try? FileManager.default.removeItem(at: tmp)
                 Log.write("MP4 csomagolás nem sikerült / megszakítva – a MKV megmarad: \(work.path)")
                 completion(true, work.path)
             }
