@@ -1,8 +1,8 @@
 {
-  "version": "2.0",
-  "build": 13,
-  "file": "Szalagfelvevo-2.0.zip",
-  "size": 1315169,
-  "sha256": "4271ea39ef4b569ff6d2de57b11ffdb6d8648b2ad5e7124589188abbb642c9e1",
-  "notes": "Szalagfelvevő 2.0\n• Hangos értesítés: a felvétel végén a gép bemondja, melyik munkaállomás végzett (pl. „Végzett a 2-es munkaállomás”). Hiba miatti leállásnál is szól. Beállítás: „Értesítés” rész a jobb oldalon – írd be a gép számát (pl. 2), nyelv: magyar vagy angol, „Próba” gomb.\n• A munkaállomás neve megjelenik az ablak címsorában."
+  "version": "2.1",
+  "build": 14,
+  "file": "Szalagfelvevo-2.1.zip",
+  "size": 1316072,
+  "sha256": "b4d8f216172a8ef0b9d8de43c800111bbcc8b7f833fb981a712c22b93d4c638f",
+  "notes": "Szalagfelvevő 2.1\n• A végén lévő kék/üres rész levágásakor az utolsó valódi kép után 3 másodperc megmarad, hogy érezhető legyen a kazetta vége.\n• Az MP4 lezárása rejtett ideiglenes néven történik, a végleges .mp4 csak a kész fájl lesz (egy mappát figyelő feltöltő így nem kap félkész fájlt). Hosszabb idő jut a nagy fájlok lezárására."
 }
