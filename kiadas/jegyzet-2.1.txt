@@ -1,0 +1,3 @@
+Szalagfelvevő 2.1
+• A végén lévő kék/üres rész levágásakor az utolsó valódi kép után 3 másodperc megmarad, hogy érezhető legyen a kazetta vége.
+• Az MP4 lezárása rejtett ideiglenes néven történik, a végleges .mp4 csak a kész fájl lesz (egy mappát figyelő feltöltő így nem kap félkész fájlt). Hosszabb idő jut a nagy fájlok lezárására.

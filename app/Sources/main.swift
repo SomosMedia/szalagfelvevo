@@ -1164,7 +1164,8 @@ final class AppModel: ObservableObject {
                 if ok, let f = self.recorder.finalURL {
                     self.lastFile = f
                     let tail = self.elapsed - self.lastContentAt
-                    if self.lastContentAt > 0 && tail > 5 { self.offerTailTrim(f, keep: self.lastContentAt + 1, tail: tail) }
+                    // az utolsó valódi kép után 3 mp-et meghagyunk, hogy a néző érezze: itt van vége a kazettának
+                    if self.lastContentAt > 0 && tail > 6 { self.offerTailTrim(f, keep: self.lastContentAt + 3, tail: tail) }
                 }
                 then?()
                 self.onFinished?(); self.onFinished = nil
@@ -1177,7 +1178,7 @@ final class AppModel: ObservableObject {
     func offerTailTrim(_ f: URL, keep: Double, tail: Double) {
         let a = NSAlert()
         a.messageText = "A felvétel végén \(Tools.hms(tail)) kék/üres rész van."
-        a.informativeText = "Levágjam? Csak a legutolsó valódi kép utáni részt vágom le, a szalag közbeni szünetekhez nem nyúlok."
+        a.informativeText = "Levágjam? Csak a legutolsó valódi kép utáni részt vágom le, de utána még 3 másodpercet meghagyok, hogy érezhető legyen a vége. A szalag közbeni szünetekhez nem nyúlok."
         a.addButton(withTitle: "Levágás"); a.addButton(withTitle: "Megtartás")
         a.buttons.last?.keyEquivalent = "\u{1b}"
         guard let w = Self.mainWindow(excluding: trimWindow) else { Log.write("Végvágás: nincs ablak, kihagyva"); return }
